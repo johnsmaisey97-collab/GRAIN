@@ -1,29 +1,28 @@
-# GRAIN 数据预处理、构建与训练
+# GRAIN Data Preprocessing, Construction, and Training
 
-本目录将基因 x 细胞（或样本）表达矩阵转换为 GRAIN 可训练的数据，完整流程为：
+This directory converts a gene x cell (or sample) expression matrix into data that can be used to train GRAIN. The complete workflow is:
 
-1. 过滤低表达基因并进行 CP10k + log1p 标准化；
-2. 使用 TF 列表和已知 TF-target 边构建节点、边和数值索引；
-3. 从正样本边生成训练、验证和测试集，以及等量负样本；
-4. 将这些文件显式传给 `GRAIN_main.py` 训练和评估。
+1. Filter low-expression genes and apply CP10k + log1p normalization.
+2. Use a TF list and known TF-target edges to construct nodes, edges, and numeric indices.
+3. Generate training, validation, and test sets from positive edges, together with an equal number of negative samples.
+4. Pass these files explicitly to `GRAIN_main.py` for training and evaluation.
 
-## 前提
+## Prerequisites
 
-激活项目使用的环境：
+Activate the environment used by the project.
 
-输入表达矩阵必须为 CSV/TSV，采用基因 x 细胞方向：
+The input expression matrix must be a CSV or TSV file in the gene x cell orientation:
 
-- 第一列是唯一且非空的基因 ID；
-- 后续每列是一个细胞或样本；
-- 表达值必须是有限数值；
-- CP10k 标准化要求输入为非负原始表达量。
+- The first column contains unique, non-empty gene IDs.
+- Each subsequent column represents one cell or sample.
+- Expression values must be finite numeric values.
+- CP10k normalization requires non-negative raw expression values.
 
+## 1. Expression matrix preprocessing
 
-## 1. 表达矩阵预处理
+Script: `normalize_and_filter_expression.py`
 
-脚本：`normalize_and_filter_expression.py`
-
-默认规则：删除在少于 `ceil(0.01 x 细胞数)` 个细胞中表达值大于 0 的基因；随后按细胞 CP10k 标准化，并执行 `log1p`。
+By default, the script removes genes expressed above zero in fewer than `ceil(0.01 x number of cells)` cells. It then applies CP10k normalization per cell followed by `log1p` transformation.
 
 ```bash
 python Data_process/normalize_and_filter_expression.py \
@@ -31,12 +30,11 @@ python Data_process/normalize_and_filter_expression.py \
   --output path/to/run/expression_cp10k_log1p.csv
 ```
 
+## 2. Constructing GRAIN nodes and positive edges
 
-## 2. 构建 GRAIN 节点与正样本边
+Script: `build_grain_dataset.py`
 
-脚本：`build_grain_dataset.py`
-
-表达矩阵的基因行顺序定义了所有节点的 0-based 索引。脚本仅保留同时满足以下条件的边：TF 在 TF 列表和表达矩阵中，且 Target 在表达矩阵中。重复边会被删除。
+The gene row order in the expression matrix defines the 0-based indices for all nodes. The script retains an edge only when its TF is present in both the TF list and expression matrix, and its target is present in the expression matrix. Duplicate edges are removed.
 
 ```bash
 python Data_process/build_grain_dataset.py \
@@ -46,26 +44,26 @@ python Data_process/build_grain_dataset.py \
   --output-dir path/to/run/grain_dataset
 ```
 
-默认使用 TF 文件的第一列。若 TF 文件含表头且 TF 不在第一列，使用 `--tf-column` 指定列名。
+The first column of the TF file is used by default. If the file has a header and the TF column is not the first column, specify its name with `--tf-column`.
 
-输出：
+Outputs:
 
-| 文件 | 内容 |
+| File | Description |
 | --- | --- |
-| `BL--ExpressionData.csv` | 处理后的基因 x 细胞表达矩阵 |
-| `TF.csv` | 保留的 TF 名称及其节点索引 |
-| `Target.csv` | 所有基因及其节点索引 |
-| `BL--network.csv` | 基因名形式的筛选后 TF-target 边，无表头 |
-| `Label.csv` | 数值索引形式的正样本边 |
-| `filter_report.json` | 基因、TF 和边的筛选统计 |
+| `BL--ExpressionData.csv` | Processed gene x cell expression matrix |
+| `TF.csv` | Retained TF names and their node indices |
+| `Target.csv` | All genes and their node indices |
+| `BL--network.csv` | Filtered TF-target edges in gene-name format, without a header |
+| `Label.csv` | Positive edges in numeric-index format |
+| `filter_report.json` | Filtering statistics for genes, TFs, and edges |
 
-`Label.csv` 的最左列只是 CSV 行号；模型使用 `TF` 和 `Target` 两列。索引始终来自同一次运行生成的 `Target.csv`。
+The leftmost column in `Label.csv` is only the CSV row index; the model uses the `TF` and `Target` columns. Indices must always originate from the `Target.csv` generated in the same run.
 
-## 3. 生成训练、验证和测试标签
+## 3. Generating training, validation, and test labels
 
-脚本：`split_grain_labels.py`
+Script: `split_grain_labels.py`
 
-脚本从第二步的 `Label.csv` 读取正样本，随机产生不与任一正样本重合的负样本。默认正负比例为 1:1，并对每一类按 60%/20%/20% 划分训练、验证和测试集。
+The script reads positive samples from the `Label.csv` created in step 2 and randomly generates negative samples that do not overlap with any positive edge. By default, it uses a 1:1 positive-to-negative ratio and splits each class into 60%/20%/20% training, validation, and test sets.
 
 ```bash
 python Data_process/split_grain_labels.py \
@@ -76,16 +74,15 @@ python Data_process/split_grain_labels.py \
   --seed 8
 ```
 
-可使用 `--negative-ratio`、`--train-proportion` 和 `--validation-proportion` 调整采样与划分。输出目录包含 `Train_set.csv`、`Validation_set.csv` 和 `Test_set.csv`，均含 `TF,Target,Label` 列。
-## 物种特异资源
+Use `--negative-ratio`, `--train-proportion`, and `--validation-proportion` to adjust sampling and splitting. The output directory contains `Train_set.csv`, `Validation_set.csv`, and `Test_set.csv`, each with `TF`, `Target`, and `Label` columns.
 
-仓库保留以下目录，供用户放置自行获取且可公开共享的物种特异资源：
+## Wheat example: IWGSCv2p1
 
-- `rice_data_process/`
-- `wheat_data_process/`
-- `arabidopsis_data_process/`
-- `maize_data_process/`
+The repository contains dedicated resources compatible with wheat `TraesCS...` gene IDs:
 
-请为每次分析提供与表达矩阵相同物种和基因 ID 版本的 TF 列表及已知 TF-target 边。不要混用不同物种或不同基因 ID 版本的资源。
+- `Data_process/wheat_data_process/TF_list.csv`, with the TF column named `IWGSCv2p1`.
+- `Data_process/wheat_data_process/updated_TF_Target_gold.csv`, whose first two columns are `TF,Target`.
 
+## Rice resources
 
+Rice resources are located in `Data_process/rice_data_process/`.
