@@ -1,1 +1,0 @@
-wheat use Gene id ：IWGSCv2p1 

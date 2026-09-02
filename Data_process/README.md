@@ -77,21 +77,15 @@ python Data_process/split_grain_labels.py \
 ```
 
 可使用 `--negative-ratio`、`--train-proportion` 和 `--validation-proportion` 调整采样与划分。输出目录包含 `Train_set.csv`、`Validation_set.csv` 和 `Test_set.csv`，均含 `TF,Target,Label` 列。
+## 物种特异资源
 
+仓库保留以下目录，供用户放置自行获取且可公开共享的物种特异资源：
 
+- `rice_data_process/`
+- `wheat_data_process/`
+- `arabidopsis_data_process/`
+- `maize_data_process/`
 
-## 小麦示例：IWGSCv2p1
-
-仓库包含与小麦 `TraesCS...` 基因 ID 兼容的专用资源：
-
-- `Data_process/wheat_data_process/TF_list.csv`，TF 列名为 `IWGSCv2p1`；
-- `Data_process/wheat_data_process/updated_TF_Target_gold.csv`，前两列为 `TF,Target`。
-
-
-
-## 水稻资源
-
-水稻资源位于 `Data_process/rice_data_process/`：
-
+请为每次分析提供与表达矩阵相同物种和基因 ID 版本的 TF 列表及已知 TF-target 边。不要混用不同物种或不同基因 ID 版本的资源。
 
 
