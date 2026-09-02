@@ -1,36 +1,62 @@
 # GRAIN
 
-GRAIN 是用于转录因子（TF）-靶基因调控网络推断的图对比学习模型。它以基因 x 细胞表达矩阵、TF 节点和带正负标签的 TF-target 边为输入，训练后输出验证集和测试集的 AUC/AUPR，并可预测未标注的 TF-target 边。
+GRAIN is a graph contrastive learning model for inferring transcription factor (TF)-target gene regulatory networks. It takes a gene x cell expression matrix, a TF node list, and TF-target edges with positive and negative labels as input. After training, it reports validation and test AUC/AUPR scores and predicts unlabelled TF-target edges.
 
-## 目录
+## Repository structure
 
-| 路径 | 用途 |
+| Path | Description |
 | --- | --- |
-| `GRAIN_main.py` | 训练、评估和未标注边预测入口 |
-| `Data_process/` | 表达矩阵预处理、GRAIN 文件构建与标签切分 |
-| `Benchmark Datasets/` | 示例表达矩阵、TF 表和已知网络 |
-| `Data/` | 已有 benchmark 的训练/验证/测试标签 |
-| `model/` | 默认模型权重输出目录 |
+| `GRAIN_main.py` | Entry point for training, evaluation, and unlabelled-edge prediction |
+| `Data_process/` | Expression preprocessing, GRAIN input construction, and label splitting |
+| `Benchmark Datasets/` | Example expression matrix, TF table, and known regulatory network |
+| `Data/` | Existing benchmark train/validation/test labels |
+| `model/` | Default directory for model checkpoints |
 
-## 环境
+## Environment
 
-项目已在 Python 3.8、PyTorch 1.12.1 和 CUDA 11.3 环境中验证。安装依赖：
+The project has been tested with Python 3.8, PyTorch 1.12.1, and CUDA 11.3. Install the dependencies with:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## 数据准备
-用户需要准备单细胞转录组数据
-形式见Benchmark Datasets/rice_spike Dataset/root/TFs+1000/BL--ExpressionData.csv
+## Data preparation
 
-模型输入需要BL--ExpressionData.csv；BL--network.csv；Label.csv；Target.csv；TF.csv
+Prepare a single-cell transcriptomics dataset. An example expression matrix is available at:
 
-这些通过用户输入的单细胞转录组数据构建，数据处理方法见 [Data_process/README.md](Data_process/README.md)。该流程还提供 `split_grain_labels.py`，用于从正样本边生成 1:1 正负样本及 train/validation/test split。
+`Benchmark Datasets/rice_spike Dataset/root/TFs+1000/BL--ExpressionData.csv`
 
-## 训练
+The model requires the following files:
 
-显式传入数据路径，避免依赖主程序的 benchmark 默认路径：
+`BL--ExpressionData.csv`, `BL--network.csv`, `Label.csv`, `Target.csv`, and `TF.csv`.
+
+These files can be generated from user-provided single-cell transcriptomics data. See [Data_process/README.md](Data_process/README.md) for the preprocessing workflow. The workflow also provides `split_grain_labels.py`, which generates a 1:1 ratio of positive and negative edges and creates train/validation/test splits.
+
+## One-command rice pipeline
+
+For rice data, the recommended entry point uses three arguments. It takes a raw gene x cell expression matrix and a known TF-target network as input. The rice TF list is fixed to `Data_process/rice_data_process/Osj_TF_list.csv` in this repository. The pipeline performs low-expression gene filtering, CP10k + log1p normalization, GRAIN file construction, 1:1 negative sampling, 60%/20%/20% label splitting, and model training.
+
+```bash
+python run_rice_pipeline.py \
+  --expression path/to/rice_raw_expression.csv \
+  --network path/to/rice_tf_target_network.csv \
+  --output path/to/rice_run
+```
+
+`--expression` must be a non-negative, unstandardized gene x cell matrix whose first column contains gene IDs in the `LOC_Os...` format. The first two columns of `--network` must be `TF,Target`, using the same rice gene ID version as the expression matrix. All results are written to `--output`:
+
+- `preprocessed/`: preprocessed expression matrix
+- `grain_dataset/`: model input files
+- `splits/`: train/validation/test splits
+- `model/grain_best.pkl`: best model checkpoint
+- `predictions/TF_Target_predictions.csv`: predicted candidate regulatory edges
+- `training.log`: training output
+
+The final prediction table contains `TF`, `TF_name`, `Target`, `Target_name`, and `Score`. It excludes edges used for training, validation, and testing, and keeps the top 400 candidate target genes for each TF by score.
+
+## Training
+
+Pass the data paths explicitly to avoid relying on the benchmark paths configured by the main program:
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python GRAIN_main.py \
@@ -43,13 +69,12 @@ CUDA_VISIBLE_DEVICES=0 python GRAIN_main.py \
   --ckpt_out model/grain_best.pkl
 ```
 
+## Results
 
-## 结果
+During training, the program reports the best validation AUC and the final test AUC/AUPR. The best model is saved to the path specified by `--ckpt_out`. The program then scores unlabelled TF-target pairs.
 
-训练过程输出验证集最佳 AUC、最终测试集 AUC/AUPR，并将最佳模型保存到 `--ckpt_out` 指定的位置。程序会继续对未标注 TF-target 对进行评分。
+## Notes
 
-## 注意事项
-
-- 预处理脚本的 CP10k + log1p 仅适用于非负原始表达量；已标准化或已 log 变换的矩阵不应重复处理。
-- TF 列表、调控边和表达矩阵必须属于同一物种和基因 ID 版本。例如水稻 `LOC_Os...` 与小麦 `TraesCS...` 不能直接混用。
-- benchmark 数据用于示例和流程验证；正式性能评估应使用独立且可追溯的已知调控边与数据划分。
+- CP10k + log1p preprocessing is intended only for non-negative raw expression values. Do not apply it again to an already standardized or log-transformed matrix.
+- The TF list, regulatory edges, and expression matrix must use the same species and gene ID version. For example, rice IDs such as `LOC_Os...` cannot be mixed directly with wheat IDs such as `TraesCS...`.
+- The benchmark data is provided for example usage and workflow validation. For formal performance evaluation, use independently sourced and traceable regulatory edges and data splits.
